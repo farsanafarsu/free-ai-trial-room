@@ -4,9 +4,11 @@ A free virtual try-on web app: upload a photo of yourself and a clothing item, a
 
 ## Features
 - Upload or drag-and-drop your photo and a garment photo
-- Two free open-source AI models (via Hugging Face Spaces):
-  - **IDM-VTON** – best quality, uses an optional garment description
-  - **IDM-VTON mirror** – a backup copy for when the main one is busy
+- Choose the clothing type: full dress/gown, top, or bottom
+- Four free open-source AI models (via Hugging Face Spaces):
+  - **FitDiT** (default) – most accurate fit, handles dresses, tops and bottoms
+  - **Leffa** – handles all clothing types, good backup
+  - **IDM-VTON** and its mirror – tops only
 - Before/after comparison slider
 - Download the result
 - Session history of your try-ons
@@ -21,6 +23,7 @@ To put it online for free, enable **GitHub Pages** on this repo (Settings → Pa
 
 ## Tips for good results
 - Your photo: front-facing, good lighting, arms not covering your body.
+- For dresses and gowns: a full-body standing photo (head to feet), and pick "Full dress" as the clothing type.
 - Clothing photo: a clean product shot or flat-lay on a plain background.
 
 ## Notes

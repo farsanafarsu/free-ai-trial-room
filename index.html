@@ -78,7 +78,7 @@
     <section class="card">
       <h2><span class="step">1</span>Your photo</h2>
       <label class="drop" id="personDrop">
-        <span>Click or drop a front-facing,<br/>upper/full-body photo</span>
+        <span>Click or drop a front-facing photo.<br/>For dresses, use a full-body<br/>standing photo, arms by your sides.</span>
         <input type="file" accept="image/*" id="personInput" />
       </label>
     </section>
@@ -88,6 +88,13 @@
       <label class="drop" id="garmentDrop">
         <span>Click or drop a clothing photo<br/>(flat-lay or product shot works best)</span>
         <input type="file" accept="image/*" id="garmentInput" />
+      </label>
+      <label class="field">What type of clothing is it?
+        <select id="category">
+          <option value="dress">Full dress / gown / long kurti (top to bottom)</option>
+          <option value="upper">Top (shirt, t-shirt, blouse, jacket)</option>
+          <option value="lower">Bottom (pants, skirt, shorts)</option>
+        </select>
       </label>
       <label class="field">Describe the garment (optional)
         <input type="text" id="garmentDesc" placeholder="e.g. red short-sleeve t-shirt" />
@@ -118,18 +125,20 @@
     <div class="settings">
       <label class="field">AI model
         <select id="model">
-          <option value="idm">IDM-VTON (best quality, supports description)</option>
-          <option value="idm2">IDM-VTON mirror (backup if the main one is busy)</option>
+          <option value="fitdit">FitDiT – most accurate fit, all clothing types (recommended)</option>
+          <option value="leffa">Leffa – all clothing types, good backup</option>
+          <option value="idm">IDM-VTON – tops only</option>
+          <option value="idm2">IDM-VTON mirror – tops only</option>
         </select>
       </label>
       <label class="field">Hugging Face token (optional, raises free limits)
         <input type="password" id="hfToken" placeholder="hf_..." autocomplete="off" />
       </label>
-      <label class="field">Quality steps (IDM-VTON)
-        <select id="steps">
-          <option value="20">20 – faster</option>
-          <option value="30" selected>30 – balanced</option>
-          <option value="40">40 – best</option>
+      <label class="field">Quality
+        <select id="quality">
+          <option value="fast">Fast</option>
+          <option value="balanced" selected>Balanced</option>
+          <option value="best">Best detail (slower, uses more free quota)</option>
         </select>
       </label>
     </div>
@@ -163,24 +172,69 @@
   };
   const { Client, handle_file } = await import("https://cdn.jsdelivr.net/npm/@gradio/client@1/dist/index.min.js");
 
+  const STEPS = { fast: 20, balanced: 30, best: 40 };
+  const FITDIT_CAT = { upper: "Upper-body", lower: "Lower-body", dress: "Dresses" };
+  const LEFFA_CAT = { upper: "upper_body", lower: "lower_body", dress: "dresses" };
+
   const MODELS = {
+    fitdit: {
+      space: "BoyuanJiang/FitDiT",
+      categories: ["upper", "lower", "dress"],
+      run: async (c, person, garment, o, onStage) => {
+        onStage("Finding your body shape…");
+        const m = await c.predict("/generate_mask", {
+          vton_img: handle_file(person), category: FITDIT_CAT[o.category],
+          offset_top: 0, offset_bottom: 0, offset_left: 0, offset_right: 0,
+        });
+        onStage("Fitting the garment…");
+        return c.predict("/process", {
+          vton_img: handle_file(person), garm_img: handle_file(garment),
+          pre_mask: m.data[0], pose_image: m.data[1],
+          n_steps: o.quality === "fast" ? 15 : o.quality === "best" ? 30 : 20,
+          image_scale: 2, seed: -1, num_images_per_prompt: 1,
+          resolution: o.quality === "best" ? "1152x1536" : "768x1024",
+        });
+      },
+    },
+    leffa: {
+      space: "franciszzj/Leffa",
+      categories: ["upper", "lower", "dress"],
+      run: (c, person, garment, o) => c.predict("/leffa_predict_vt", {
+        src_image_path: handle_file(person), ref_image_path: handle_file(garment),
+        ref_acceleration: false, step: STEPS[o.quality], scale: 2.5,
+        seed: Math.floor(Math.random() * 10000),
+        vt_model_type: o.category === "upper" ? "viton_hd" : "dress_code",
+        vt_garment_type: LEFFA_CAT[o.category], vt_repaint: false,
+      }),
+    },
     idm: {
       space: "yisol/IDM-VTON",
+      categories: ["upper"],
       run: (c, person, garment, o) => c.predict("/tryon", {
         dict: { background: handle_file(person), layers: [], composite: null },
         garm_img: handle_file(garment),
         garment_des: o.desc || "a garment",
         is_checked: true,
         is_checked_crop: false,
-        denoise_steps: o.steps,
+        denoise_steps: STEPS[o.quality],
         seed: Math.floor(Math.random() * 10000),
       }),
     },
     idm2: {
       space: "Nymbo/Virtual-Try-On",
+      categories: ["upper"],
       run: (c, person, garment, o) => MODELS.idm.run(c, person, garment, o),
     },
   };
+
+  // Find the first image URL anywhere in a Gradio result (models return different shapes).
+  function findUrl(v) {
+    if (!v) return null;
+    if (typeof v === "string") return /^https?:|^data:/.test(v) ? v : null;
+    if (Array.isArray(v)) { for (const x of v) { const u = findUrl(x); if (u) return u; } return null; }
+    if (typeof v === "object") return v.url || findUrl(v.image) || findUrl(Object.values(v));
+    return null;
+  }
 
   const $ = (id) => document.getElementById(id);
   const state = { person: null, garment: null, resultUrl: null };
@@ -262,7 +316,12 @@
   }
 
   $("tryBtn").addEventListener("click", async () => {
-    const key = $("model").value;
+    let key = $("model").value;
+    const category = $("category").value;
+    if (!MODELS[key].categories.includes(category)) {
+      key = "fitdit";
+      $("model").value = key;
+    }
     $("tryBtn").disabled = true;
     showLoading(true);
     setStatus(`Connecting to ${MODELS[key].space}…`);
@@ -271,10 +330,10 @@
       setStatus("Generating…");
       const res = await MODELS[key].run(client, state.person, state.garment, {
         desc: $("garmentDesc").value.trim(),
-        steps: Number($("steps").value),
-      });
-      const out = res.data[0];
-      const url = typeof out === "string" ? out : out?.url;
+        quality: $("quality").value,
+        category,
+      }, setStatus);
+      const url = findUrl(res.data);
       if (!url) throw new Error("The model returned no image.");
       showResult(url);
       setStatus("Done! Drag the slider to compare before and after.");
@@ -282,7 +341,8 @@
       console.error(err);
       delete clients[key];
       showLoading(false);
-      const msg = String(err?.message || err);
+      const msg = typeof err === "string" ? err
+        : err?.message || err?.original_msg || "the model returned an error (try a clearer, front-facing photo)";
       const hint = /quota|exceeded|limit/i.test(msg)
         ? " Free GPU limit reached – add a Hugging Face token in Settings or try later."
         : " The model may be busy or asleep – try again, or switch model in Settings.";
