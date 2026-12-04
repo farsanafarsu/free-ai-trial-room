@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Free AI Trial Room</title>
+<style>
+  :root {
+    --bg: #faf7f2; --card: #ffffff; --ink: #1f1b16; --muted: #6b6359;
+    --line: #e7e0d6; --accent: #b4532a; --accent-ink: #fff; --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--ink); line-height: 1.5;
+  }
+  header { max-width: 1100px; margin: 0 auto; padding: 32px 20px 8px; }
+  header h1 { margin: 0; font-size: 2rem; letter-spacing: -0.02em; }
+  header p { margin: 6px 0 0; color: var(--muted); }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .card h2 { margin: 0; font-size: 1rem; }
+  .step { color: var(--accent); font-weight: 700; margin-right: 6px; }
+  .drop {
+    position: relative; aspect-ratio: 3 / 4; border: 2px dashed var(--line); border-radius: 10px;
+    display: grid; place-items: center; text-align: center; color: var(--muted);
+    cursor: pointer; overflow: hidden; background: #fcfbf9; transition: border-color .15s;
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); }
+  .drop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+  .drop input { display: none; }
+  .result { position: relative; aspect-ratio: 3 / 4; border-radius: 10px; background: #f3efe8;
+    display: grid; place-items: center; overflow: hidden; color: var(--muted); text-align: center; padding: 12px; }
+  .result img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+  .compare { position: absolute; inset: 0; display: none; }
+  .compare.on { display: block; }
+  .compare .before { position: absolute; inset: 0; overflow: hidden; }
+  .compare .before img { width: 100%; height: 100%; object-fit: contain; }
+  .compare input[type=range] { position: absolute; bottom: 10px; left: 10%; width: 80%; z-index: 3; }
+  .compare .bar { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); z-index: 2; pointer-events: none; }
+  label.field { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); }
+  input[type=text], input[type=password], select {
+    font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+  }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  button {
+    font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 12px 18px; cursor: pointer;
+    background: var(--accent); color: var(--accent-ink);
+  }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .status { font-size: .9rem; color: var(--muted); min-height: 1.4em; }
+  .status.err { color: #b42318; }
+  .spinner { width: 34px; height: 34px; border: 3px solid var(--line); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 8px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  details { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-top: 18px; }
+  summary { cursor: pointer; font-weight: 600; }
+  .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+  .history { display: flex; gap: 10px; overflow-x: auto; padding: 4px 0; }
+  .history img { height: 120px; border-radius: 8px; border: 1px solid var(--line); cursor: pointer; background: #fff; }
+  footer { max-width: 1100px; margin: 0 auto; padding: 20px; color: var(--muted); font-size: .8rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Free AI Trial Room</h1>
+  <p>Upload a photo of yourself and a clothing item. AI shows you wearing it. Free, runs on public open-source models.</p>
+</header>
+
+<main>
+  <div class="grid">
+    <section class="card">
+      <h2><span class="step">1</span>Your photo</h2>
+      <label class="drop" id="personDrop">
+        <span>Click or drop a front-facing,<br/>upper/full-body photo</span>
+        <input type="file" accept="image/*" id="personInput" />
+      </label>
+    </section>
+
+    <section class="card">
+      <h2><span class="step">2</span>Clothing item</h2>
+      <label class="drop" id="garmentDrop">
+        <span>Click or drop a clothing photo<br/>(flat-lay or product shot works best)</span>
+        <input type="file" accept="image/*" id="garmentInput" />
+      </label>
+      <label class="field">Describe the garment (optional)
+        <input type="text" id="garmentDesc" placeholder="e.g. red short-sleeve t-shirt" />
+      </label>
+    </section>
+
+    <section class="card">
+      <h2><span class="step">3</span>Result</h2>
+      <div class="result" id="result">
+        <span id="resultPlaceholder">Your try-on will appear here</span>
+        <div class="compare" id="compare">
+          <img id="afterImg" alt="Try-on result" />
+          <div class="before" id="beforeWrap"><img id="beforeImg" alt="Original photo" /></div>
+          <div class="bar" id="bar"></div>
+          <input type="range" min="0" max="100" value="0" id="slider" aria-label="Before / after" />
+        </div>
+      </div>
+      <div class="row">
+        <button id="tryBtn" disabled>Try it on</button>
+        <button class="ghost" id="downloadBtn" disabled>Download</button>
+      </div>
+      <div class="status" id="status"></div>
+    </section>
+  </div>
+
+  <details>
+    <summary>Settings</summary>
+    <div class="settings">
+      <label class="field">AI model
+        <select id="model">
+          <option value="idm">IDM-VTON (best quality, supports description)</option>
+          <option value="idm2">IDM-VTON mirror (backup if the main one is busy)</option>
+        </select>
+      </label>
+      <label class="field">Hugging Face token (optional, raises free limits)
+        <input type="password" id="hfToken" placeholder="hf_..." autocomplete="off" />
+      </label>
+      <label class="field">Quality steps (IDM-VTON)
+        <select id="steps">
+          <option value="20">20 – faster</option>
+          <option value="30" selected>30 – balanced</option>
+          <option value="40">40 – best</option>
+        </select>
+      </label>
+    </div>
+  </details>
+
+  <details open id="historyBox" hidden>
+    <summary>This session</summary>
+    <div class="history" id="history"></div>
+  </details>
+</main>
+
+<footer>
+  Models run on free public Hugging Face Spaces and can be busy or rate-limited; if one fails, switch model in Settings
+  or add a free Hugging Face token. Photos are sent to the chosen Space for processing.
+</footer>
+
+<script type="module">
+  import { Client, handle_file } from "https://cdn.jsdelivr.net/npm/@gradio/client@1/dist/index.min.js";
+
+  const MODELS = {
+    idm: {
+      space: "yisol/IDM-VTON",
+      run: (c, person, garment, o) => c.predict("/tryon", {
+        dict: { background: handle_file(person), layers: [], composite: null },
+        garm_img: handle_file(garment),
+        garment_des: o.desc || "a garment",
+        is_checked: true,
+        is_checked_crop: false,
+        denoise_steps: o.steps,
+        seed: Math.floor(Math.random() * 10000),
+      }),
+    },
+    idm2: {
+      space: "Nymbo/Virtual-Try-On",
+      run: (c, person, garment, o) => MODELS.idm.run(c, person, garment, o),
+    },
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const state = { person: null, garment: null, resultUrl: null };
+  const clients = {};
+
+  $("hfToken").value = localStorage.getItem("hfToken") || "";
+  $("hfToken").addEventListener("change", (e) => {
+    localStorage.setItem("hfToken", e.target.value.trim());
+    for (const k in clients) delete clients[k];
+  });
+
+  function setupDrop(dropId, inputId, key) {
+    const drop = $(dropId), input = $(inputId);
+    const load = (file) => {
+      if (!file || !file.type.startsWith("image/")) return;
+      state[key] = file;
+      let img = drop.querySelector("img");
+      if (!img) { img = document.createElement("img"); drop.appendChild(img); }
+      img.src = URL.createObjectURL(file);
+      $("tryBtn").disabled = !(state.person && state.garment);
+    };
+    input.addEventListener("change", () => load(input.files[0]));
+    drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", (e) => {
+      e.preventDefault(); drop.classList.remove("over");
+      load(e.dataTransfer.files[0]);
+    });
+  }
+  setupDrop("personDrop", "personInput", "person");
+  setupDrop("garmentDrop", "garmentInput", "garment");
+
+  function setStatus(msg, err = false) {
+    $("status").textContent = msg;
+    $("status").className = "status" + (err ? " err" : "");
+  }
+
+  function showLoading(on) {
+    const ph = $("resultPlaceholder");
+    if (on) {
+      $("compare").classList.remove("on");
+      ph.style.display = "";
+      ph.innerHTML = '<div><div class="spinner"></div>Dressing you up… this can take 30–90 seconds</div>';
+    } else if (!state.resultUrl) {
+      ph.textContent = "Your try-on will appear here";
+    }
+  }
+
+  function showResult(url) {
+    state.resultUrl = url;
+    $("resultPlaceholder").style.display = "none";
+    $("afterImg").src = url;
+    $("beforeImg").src = URL.createObjectURL(state.person);
+    $("slider").value = 0; updateSlider();
+    $("compare").classList.add("on");
+    $("downloadBtn").disabled = false;
+
+    const thumb = document.createElement("img");
+    thumb.src = url; thumb.title = "Show this result";
+    thumb.onclick = () => { state.resultUrl = url; $("afterImg").src = url; };
+    $("history").prepend(thumb);
+    $("historyBox").hidden = false;
+  }
+
+  function updateSlider() {
+    const v = $("slider").value;
+    $("beforeWrap").style.clipPath = `inset(0 ${100 - v}% 0 0)`;
+    $("bar").style.left = v + "%";
+    $("bar").style.display = v > 0 && v < 100 ? "block" : "none";
+  }
+  $("slider").addEventListener("input", updateSlider);
+
+  async function getClient(key) {
+    if (!clients[key]) {
+      const token = localStorage.getItem("hfToken");
+      clients[key] = await Client.connect(MODELS[key].space, token ? { hf_token: token } : {});
+    }
+    return clients[key];
+  }
+
+  $("tryBtn").addEventListener("click", async () => {
+    const key = $("model").value;
+    $("tryBtn").disabled = true;
+    showLoading(true);
+    setStatus(`Connecting to ${MODELS[key].space}…`);
+    try {
+      const client = await getClient(key);
+      setStatus("Generating…");
+      const res = await MODELS[key].run(client, state.person, state.garment, {
+        desc: $("garmentDesc").value.trim(),
+        steps: Number($("steps").value),
+      });
+      const out = res.data[0];
+      const url = typeof out === "string" ? out : out?.url;
+      if (!url) throw new Error("The model returned no image.");
+      showResult(url);
+      setStatus("Done! Drag the slider to compare before and after.");
+    } catch (err) {
+      console.error(err);
+      delete clients[key];
+      showLoading(false);
+      const msg = String(err?.message || err);
+      const hint = /quota|exceeded|limit/i.test(msg)
+        ? " Free GPU limit reached – add a Hugging Face token in Settings or try later."
+        : " The model may be busy or asleep – try again, or switch model in Settings.";
+      setStatus("Failed: " + msg + hint, true);
+    } finally {
+      $("tryBtn").disabled = !(state.person && state.garment);
+    }
+  });
+
+  $("downloadBtn").addEventListener("click", async () => {
+    if (!state.resultUrl) return;
+    try {
+      const blob = await (await fetch(state.resultUrl)).blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "trial-room-result.png";
+      a.click();
+    } catch {
+      window.open(state.resultUrl, "_blank");
+    }
+  });
+</script>
+</body>
+</html>
