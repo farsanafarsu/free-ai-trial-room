@@ -147,7 +147,21 @@
 </footer>
 
 <script type="module">
-  import { Client, handle_file } from "https://cdn.jsdelivr.net/npm/@gradio/client@1/dist/index.min.js";
+  // Hugging Face Spaces reject the browser's CORS preflight when a request carries
+  // cookies, and @gradio/client sends cookies plus a Content-Type header even on GETs.
+  // Strip both for *.hf.space so requests stay simple and pass CORS.
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (/^https:\/\/[^/]+\.hf\.space\//.test(url)) {
+      const headers = new Headers(init.headers || {});
+      const method = (init.method || "GET").toUpperCase();
+      if (method === "GET" || method === "HEAD") headers.delete("Content-Type");
+      init = { ...init, headers, credentials: "omit" };
+    }
+    return nativeFetch(input, init);
+  };
+  const { Client, handle_file } = await import("https://cdn.jsdelivr.net/npm/@gradio/client@1/dist/index.min.js");
 
   const MODELS = {
     idm: {
